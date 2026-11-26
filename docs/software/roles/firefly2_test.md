@@ -21,6 +21,7 @@ Dans les paramètres UAVCAN, appliquer puis enregistrer et redémarrer :
 | Paramètre | Valeur pour cet essai |
 | --- | --- |
 | `ROLE.imav.beacon` | `true` |
+| `role.imav.audio.continuous_snr` | `true` |
 | `role.imav.light.high_ms` | `55` |
 | `role.imav.light.steady_low_ms` | `215` |
 | `role.imav.light.cree_test` | `false` |
@@ -32,9 +33,11 @@ FireFly II. L'activer seul ne corrige pas les durées du détecteur standard.
 Le mode CREE doit être désactivé car il remplace les durées stockées par
 son propre profil 8 Hz. Les durées sont lues au démarrage du rôle.
 
-Pour revenir au profil MotionSCOUT, restaurer `high_ms=100` et
-`steady_low_ms=233`, enregistrer et redémarrer. Ces réglages sélectionnent
-un profil ; ils n'ajoutent pas une détection simultanée des deux balises.
+Pour revenir au profil MotionSCOUT, restaurer `role.imav.audio.continuous_snr=false`,
+`role.imav.light.high_ms=100` et `role.imav.light.steady_low_ms=233`, puis
+enregistrer et redémarrer. Laisser `role.imav.light.cree_test`,
+`role.imav.light.adaptive_pattern` et `role.imav.light.beginning_pattern` à
+`false` pour retrouver le profil lumineux standard à 3 Hz.
 
 ## Vérification sur PC et sur carte
 

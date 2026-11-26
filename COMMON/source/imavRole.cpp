@@ -244,6 +244,7 @@ struct AudioDetector {
   uint8_t lowBlocks = 0U;
   AudioBurstState burstState = AudioBurstState::Unarmed;
   bool detected = false;
+  bool continuousSnr = false;
 };
 
 /** @brief DMA-backed state shared by the ADC callback and worker. */
@@ -566,12 +567,11 @@ namespace {
         finalizeAudioSnr(detector);
         snrReady = true;
         detector.burstPeakScore = 0.0f;
-      } else if (chTimeDiffX(detector.snrWindowStartTime, now) >=
-                 continuousAudioPublishPeriod) {
-        // Short bursts publish only at their end. A sustained sound instead
-        // publishes the peak of each 200 ms window, allowing falling levels
-        // to be observed without waiting for silence. Preserve the detection
-        // state and cadence; only the SNR accumulator starts a new window.
+      } else if (detector.continuousSnr &&
+                 chTimeDiffX(detector.snrWindowStartTime, now) >=
+                   continuousAudioPublishPeriod) {
+        // The continuous mode follows falling levels during sustained sound.
+        // Only the SNR accumulator starts a new window.
         finalizeAudioSnr(detector);
         snrReady = true;
         detector.snrWindowStartTime += continuousAudioPublishPeriod;
@@ -710,6 +710,7 @@ DeviceStatus ImavRole::start(UAVCAN::Node& node)
   audio->lastSnrZeroPublishTime = startTime;
   audio->detector.band = makeAudioBandConfiguration(static_cast<uint16_t>(
     param_cget<"role.imav.audio.band_low_hz">()));
+  audio->detector.continuousSnr = param_cget<"role.imav.audio.continuous_snr">();
 
   // OPT4060 supports standard mode and Fast mode, but not the STM32G4
   // Fast-mode Plus setting at 1 MHz (its next supported mode is HS 2.6 MHz).

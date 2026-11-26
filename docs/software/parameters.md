@@ -13,6 +13,9 @@ Important parameters:
 - ROLE.imav.beacon (enable the IMAV sound/light role)
 - role.imav.audio.band_low_hz (2000..2600 Hz, default 2000; applied when the
   IMAV role starts, so reboot after changing it)
+- role.imav.audio.continuous_snr (default false for MotionSCOUT). Set it to
+  true to also publish the SNR peak of each 200 ms window during a sustained
+  alarm. Save and reboot after changing it.
 - role.imav.audio.snr_alpha (weight of the newest recognized burst or continuous
   200 ms window in the SNR
   first-order IIR, 0.5..1.0, default 1.0; applied live, where 1.0 disables

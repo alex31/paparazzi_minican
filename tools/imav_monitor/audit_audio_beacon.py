@@ -57,7 +57,8 @@ def build(directory, source):
 
 
 def replay(binary, data, output, name, band=2000, gap=-1):
-    result = subprocess.run([str(binary), 'audio', '1', str(band), str(gap)],
+    # Enable continuous SNR for the FireFly II audit on firmware with the option.
+    result = subprocess.run([str(binary), 'audio', '1', str(band), str(gap), '1'],
                             input=data, capture_output=True, check=True)
     rows = [(int(tick) / 20000, key, float(value)) for tick, key, value in
             (line.split() for line in result.stdout.decode().splitlines())]
@@ -146,7 +147,8 @@ def main():
                             'rev-parse', args.compare_ref], text=True).strip(),
         'sha256': provenance,
         'adapter': 'Production DSP; ADC=clamp(round(4096+3000*x),0,8191); '
-                   '23,998 Hz; alpha=1; hardware/RTOS/CAN stubbed. '
+                   '23,998 Hz; alpha=1; continuous SNR where configurable; '
+                   'hardware/RTOS/CAN stubbed. '
                    'Lost-block case injects a discontinuity marker, not a DMA race.',
         'measurements': {'video': frequency_summary(args.video, 9, args.output, 'video')},
         'replays': {},

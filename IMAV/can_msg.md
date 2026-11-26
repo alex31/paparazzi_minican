@@ -23,19 +23,19 @@ priorité CAN basse :
 - réseau CAN classique à 1 Mbit/s, sans CAN FD ;
 - clé ASCII de trois caractères ;
 - valeur `float32` ;
-- `snr` à la fin de chaque salve sonore reconnue, ou à 5 Hz si le son
-  reconnu persiste ; `lit` une fois par flash lumineux reconnu, soit environ
-  3 Hz en régime établi ;
+- `snr` à la fin de chaque salve sonore reconnue, avec des envois à 5 Hz sur
+  son continu si `role.imav.audio.continuous_snr` est activé.
+- `lit` une fois par flash lumineux reconnu, soit environ 3 Hz en régime établi ;
 - publication broadcast : aucun acquittement ni abonnement préalable ;
 - le Node-ID UAVCAN source identifie la MicroCAN qui porte les capteurs.
 
-`snr` est envoyé lors de la transition qui clôt une salve reconnue. Si le son
-reste reconnu pendant 200 ms après son déclenchement, un premier `snr` est
-envoyé sans attendre le silence, puis toutes les 200 ms. Chaque envoi porte
-le pic de la fenêtre écoulée et remet son accumulateur à zéro pour suivre
-aussi les baisses de niveau. La fin du son publie la dernière fenêtre
-partielle ; si elle coïncide avec une échéance périodique, un seul envoi a
-lieu. La cadence est quantifiée par les blocs audio d'environ 21,3 ms.
+Avec les réglages MotionSCOUT par défaut, `snr` est envoyé à la fin de chaque
+salve reconnue. Si `role.imav.audio.continuous_snr` est activé et que le son
+reste reconnu, `snr` publie aussi un pic toutes les 200 ms. Chaque envoi remet
+l'accumulateur à zéro pour suivre les baisses de niveau. La fin du son publie
+la dernière fenêtre partielle. Si elle coïncide avec une échéance périodique,
+un seul envoi a lieu. La cadence est quantifiée par les blocs audio d'environ
+21,3 ms.
 `lit` est
 émis directement par le thread optique sur le front descendant estimé du
 flash, après recalcul du score avec le dernier groupe RGBW. Après expiration,
@@ -51,7 +51,7 @@ si une trame isolée est perdue.
 
 | Clé | Cadence | Unité/domaine | Signification opérationnelle |
 |---|---:|---|---|
-| `snr` | fin de salve ou 5 Hz en continu, puis zéro à 1 Hz | dB relatifs ou `0.0` expiré | Pic de la salve terminée ou de la dernière fenêtre de 200 ms, au-dessus du plancher de bruit adaptatif dans la bande 2–3 kHz. Il passe à zéro après 1,5 s sans nouvelle mesure reconnue. |
+| `snr` | fin de salve ou 5 Hz si le mode continu est activé, puis zéro à 1 Hz | dB relatifs ou `0.0` expiré | Pic de la salve terminée ou de la dernière fenêtre de 200 ms, au-dessus du plancher de bruit adaptatif dans la bande 2–3 kHz. Il passe à zéro après 1,5 s sans nouvelle mesure reconnue. |
 | `lit` | par flash, puis zéro à 1 Hz | score continu de `0.0` à `1.0` | Confiance lumineuse du profil sélectionné : fenêtre spectrale de 1 s ou motif temporel appris. Émise au front descendant estimé (standard/CREE) ou observé (adaptatif). |
 
 ### 2.1 Interprétation de `snr`
@@ -64,8 +64,8 @@ spatiale ou à une recherche de gradient avec la même MicroCAN.
 Si la sirène est déjà présente au démarrage, le plancher initial est estimé
 à partir des bandes de référence latérales. Un plancher déjà appris est
 conservé après une interruption d'acquisition. Le détecteur peut démarrer ou
-reprendre sur deux blocs spectraux cohérents sans attendre un silence ; la
-publication continue commence ensuite après sa fenêtre de 200 ms.
+reprendre sur deux blocs spectraux cohérents sans attendre un silence. En mode
+continu, le premier pic est publié après une fenêtre de 200 ms si le son persiste.
 
 Le filtre IIR entre pics successifs (salves ou fenêtres continues) est réglé à chaud par
 `role.imav.audio.snr_alpha`, entre 0,5 et 1. La valeur par défaut 1 publie le

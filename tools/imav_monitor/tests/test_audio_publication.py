@@ -119,6 +119,12 @@ int main(int argc, char** argv) {
   if (argc > 3) {
     audio.detector.band = makeAudioBandConfiguration(std::atoi(argv[3]));
   }
+'''
+    if 'bool continuousSnr' in structs:
+        main += r'''
+  if (argc > 5) audio.detector.continuousSnr = std::atoi(argv[5]) != 0;
+'''
+    main += r'''
   const double gapTime = argc > 4 ? std::atof(argv[4]) : -1.0;
   bool gapInjected = false;
   const std::string mode(argv[1]);
@@ -182,16 +188,19 @@ class AudioPublicationTest(unittest.TestCase):
         cls.addClassCleanup(cls.directory.cleanup)
         cls.binary = build_replay(Path(cls.directory.name))
 
-    def run_replay(self, rows, alpha=1, *, key='snr'):
+    def run_replay(self, rows, alpha=1, *, key='snr', continuous_snr=False):
         data = ''.join(f'{tick} {score} 2250 {snr} {gap}\n'
                        for tick, score, snr, gap in rows).encode()
         mode = 'scores' if key == 'snr' else 'scores_diagnostics'
-        return self.run_input(mode, data, alpha, key=key)
+        return self.run_input(mode, data, alpha, key=key,
+                              continuous_snr=continuous_snr)
 
     def run_input(self, mode, data, alpha=1, *, band_low=2000,
-                  gap_seconds=-1, key='snr'):
-        result = subprocess.run([str(self.binary), mode, str(alpha),
-                                 str(band_low), str(gap_seconds)],
+                  gap_seconds=-1, key='snr', continuous_snr=False):
+        command = [str(self.binary), mode, str(alpha), str(band_low), str(gap_seconds)]
+        if continuous_snr:
+            command.append('1')
+        result = subprocess.run(command,
                                 input=data, capture_output=True, check=True)
         return [(int(tick), float(value)) for tick, received_key, value in
                 (line.split() for line in result.stdout.decode().splitlines())
@@ -223,17 +232,19 @@ class AudioPublicationTest(unittest.TestCase):
     def test_continuous_windows_follow_falling_levels_and_end(self):
         rows = [(ms * 20, float(100 <= ms < 1600),
                  24 if ms < 600 else 12, 0) for ms in range(20, 1900, 20)]
-        messages = self.run_replay(rows)
+        burst_messages = [(t, v) for t, v in self.run_replay(rows) if v > 0]
+        self.assertEqual(burst_messages, [(1600 * 20, 24)])
+        messages = self.run_replay(rows, continuous_snr=True)
         self.assertEqual([t // 20 for t, v in messages],
                          [320, 520, 720, 920, 1120, 1320, 1520, 1600])
         self.assertEqual([v for t, v in messages], [24, 24, 24, 12, 12, 12, 12, 12])
-        smoothed = self.run_replay(rows, alpha=0.5)
+        smoothed = self.run_replay(rows, alpha=0.5, continuous_snr=True)
         self.assertEqual([v for t, v in smoothed][3:6], [18, 15, 13.5])
 
     def test_end_on_periodic_deadline_publishes_once(self):
         rows = [(ms * 20, float(100 <= ms < 320), 18, 0)
                 for ms in range(20, 700, 20)]
-        self.assertEqual(self.run_replay(rows), [(320 * 20, 18)])
+        self.assertEqual(self.run_replay(rows, continuous_snr=True), [(320 * 20, 18)])
 
     def test_silence_noise_and_expiry(self):
         for score in (0.0, 0.2):
@@ -258,15 +269,21 @@ class AudioPublicationTest(unittest.TestCase):
                                  36 if ms < 600 else 12,
                                  int(not stall and ms == 600)))
                 recovered_at = 1120 if stall else 820
-                messages = [(t // 20, v) for t, v in self.run_replay(rows)
-                            if v > 0]
+                messages = [(t // 20, v) for t, v in
+                            self.run_replay(rows, continuous_snr=True) if v > 0]
                 self.assertEqual(messages[:2], [(320, 36), (520, 36)])
                 self.assertEqual(messages[2:],
                                  [(ms, 12) for ms in range(recovered_at, 1800, 200)])
                 # Resuming a signal across missing data is not a second
                 # observed rising edge and must not manufacture a cadence.
-                self.assertTrue(all(v == 0 for t, v in
-                                    self.run_replay(rows, key='cad')))
+                cadence = self.run_replay(rows, key='cad', continuous_snr=True)
+                self.assertTrue(all(v == 0 for t, v in cadence))
+
+    def test_burst_resumes_after_gap_and_publishes_at_end(self):
+        rows = [(ms * 20, float(ms < 400), 36 if ms < 120 else 12, int(ms == 120))
+                for ms in range(20, 600, 20)]
+        self.assertEqual(self.run_replay(rows), [(400 * 20, 12)])
+        self.assertTrue(all(v == 0 for t, v in self.run_replay(rows, key='onsets')))
 
     def test_gap_requires_two_fresh_blocks(self):
         # Neither the old strong block nor its large SNR may validate a single
@@ -276,14 +293,17 @@ class AudioPublicationTest(unittest.TestCase):
         self.assertFalse(any(v > 0 for t, v in self.run_replay(rows)))
 
     def test_cold_start_does_not_invent_cadence(self):
-        rows = [(ms * 20, 1, 18, 0) for ms in range(20, 800, 20)]
-        self.assertEqual([t // 20 for t, v in self.run_replay(rows) if v > 0],
-                         [240, 440, 640])
-        for key in ('onsets', 'cad'):
-            self.assertTrue(all(v == 0 for t, v in self.run_replay(rows, key=key)))
+        rows = [(ms * 20, float(ms < 800), 18, 0) for ms in range(20, 900, 20)]
+        for continuous, expected in ((False, [800]), (True, [240, 440, 640, 800])):
+            with self.subTest(continuous_snr=continuous):
+                messages = self.run_replay(rows, continuous_snr=continuous)
+                self.assertEqual([t // 20 for t, v in messages if v > 0], expected)
+                for key in ('onsets', 'cad'):
+                    diagnostics = self.run_replay(rows, key=key, continuous_snr=continuous)
+                    self.assertTrue(all(v == 0 for t, v in diagnostics))
 
     def test_noisy_continuous_pcm_at_cold_start(self):
-        messages = self.run_input('audio', pcm(2, 2250))
+        messages = self.run_input('audio', pcm(2, 2250), continuous_snr=True)
         active = [(t / 20000, v) for t, v in messages if v > 0]
         self.assertGreaterEqual(len(active), 8)
         self.assertLess(active[0][0], 0.30)
@@ -313,7 +333,7 @@ class AudioPublicationTest(unittest.TestCase):
         # Learn motor-like broadband noise before the tone, then mark one
         # discontinuity during a sustained signal. No new quiet phase follows.
         samples = pcm(1, noise=0.03) + pcm(3, 2250, noise=0.03)
-        options = {'gap_seconds': 2}
+        options = {'gap_seconds': 2, 'continuous_snr': True}
         active = [(t / 20000, v) for t, v in
                   self.run_input('audio', samples, **options) if v > 0]
         before = [(t, v) for t, v in active if t < 2]
@@ -333,12 +353,12 @@ class AudioPublicationTest(unittest.TestCase):
         rows = [((base + ms * 20) % (1 << 32), float(ms >= 100), 18, 0)
                 for ms in range(20, 1200, 20)]
         positive = [(t - base) % (1 << 32) // 20
-                    for t, v in self.run_replay(rows) if v > 0]
+                    for t, v in self.run_replay(rows, continuous_snr=True) if v > 0]
         self.assertEqual(positive, [320, 520, 720, 920, 1120])
 
     def test_fyrefly2_recording(self):
         audio = self.recording()
-        messages = self.run_input('audio', audio)
+        messages = self.run_input('audio', audio, continuous_snr=True)
         active = [(t / 20000, v) for t, v in messages if v > 0]
         self.assertEqual(len(active), 50)
         self.assertAlmostEqual(active[0][0], 6.25, delta=0.03)
@@ -348,7 +368,7 @@ class AudioPublicationTest(unittest.TestCase):
         self.assertTrue(all(v > 0 for t, v in messages if t / 20000 > 6.3))
         # Stopping the sound closes the remaining window, then expires normally.
         tail = array('f', [0.0] * (23998 * 3)).tobytes()
-        with_silence = self.run_input('audio', audio + tail)
+        with_silence = self.run_input('audio', audio + tail, continuous_snr=True)
         final_active = [t / 20000 for t, v in with_silence if v > 0][-1]
         self.assertLess(final_active, 16.2)
         self.assertEqual(with_silence[-1][1], 0)
@@ -360,14 +380,14 @@ class AudioPublicationTest(unittest.TestCase):
                 offset = round(start * SAMPLE_RATE) * 4
                 samples = recording[offset:offset + 3 * SAMPLE_RATE * 4]
                 active = [(t / 20000, v) for t, v in
-                          self.run_input('audio', samples) if v > 0]
+                          self.run_input('audio', samples, continuous_snr=True) if v > 0]
                 self.assertGreaterEqual(len(active), 13)
                 self.assertLess(active[0][0], 0.30)
                 self.assertGreater(active[-1][0], 2.8)
 
     def test_active_recording_recovers_after_pcm_discontinuity(self):
         active = [(t / 20000, v) for t, v in self.run_input(
-            'audio', self.recording(), gap_seconds=9) if v > 0]
+            'audio', self.recording(), gap_seconds=9, continuous_snr=True) if v > 0]
         self.assertTrue(any(t < 9 for t, v in active))
         recovered = [(t, v) for t, v in active if t >= 9]
         self.assertTrue(recovered)

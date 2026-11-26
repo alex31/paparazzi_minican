@@ -1,6 +1,6 @@
 # CAN IMAV — version café
 — Sur le CAN, la MicroCAN envoie deux scores utiles : `snr` pour le son et `lit` pour la lumière.
-— `snr` part à la fin de chaque bip reconnu ; si le son persiste 200 ms, il part à 5 Hz avec le pic de chaque nouvelle fenêtre. La fin du son envoie la dernière fenêtre partielle. `lit` part une fois par flash lumineux reconnu.
+— `snr` part à la fin de chaque bip reconnu. Pour une sirène continue, `role.imav.audio.continuous_snr=true` ajoute le pic de chaque fenêtre de 200 ms tant que le son persiste. `lit` part une fois par flash lumineux reconnu.
 — `snr`, c'est la force du bip par rapport au bruit moteur appris autour, pas un niveau sonore absolu.
 — Son IIR est réglé par `role.imav.audio.snr_alpha` : 1 donne le pic brut sans lissage, 0,5 conserve l'ancien comportement moitié-moitié.
 — Donc pour remonter vers la balise, on compare surtout son évolution pendant le déplacement du drone.

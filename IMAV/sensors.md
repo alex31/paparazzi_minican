@@ -888,9 +888,9 @@ Le firmware diffuse ses mesures sous forme de
 `uavcan.protocol.debug.KeyValue`. `det`, booléen audio transporté comme 0,0 ou
 1,0, est envoyé à 5 Hz. `snr`, force d'une salve reconnue en dB au-dessus du
 plancher adaptatif de la bande 2–3 kHz, est envoyé une seule fois à la clôture
-de cette salve, ou à 5 Hz dès que le son reconnu persiste pendant 200 ms.
-En continu, chaque valeur porte le pic d'une nouvelle fenêtre ; la dernière
-fenêtre partielle est envoyée à l'arrêt du son.
+de cette salve par défaut. L'option `role.imav.audio.continuous_snr` ajoute
+une mesure par fenêtre de 200 ms pour les sons continus. La dernière fenêtre
+partielle est envoyée à l'arrêt du son.
 `lit`, score des flashs rouges qualifiés par leur cadence, est
 envoyé une fois par flash reconnu sur son front descendant estimé, puis une
 fois à zéro lorsque le verrouillage est perdu. Le paramètre booléen
@@ -932,8 +932,8 @@ Flags possibles :
 - capteur en erreur.
 
 L'état `det` reste publié à 5 Hz. Chaque salve sonore publie son `snr` lorsque
-son pic devient définitif ; un son continu publie le pic de chaque fenêtre de
-200 ms. Chaque flash reconnu publie son `lit` sur son
+son pic devient définitif. En mode continu, `snr` publie aussi le pic de chaque
+fenêtre de 200 ms. Chaque flash reconnu publie son `lit` sur son
 front descendant estimé. Un futur message dédié pourra ajouter un timestamp
 explicite à ces événements.
 
@@ -1325,10 +1325,10 @@ estimation initiale en l'absence de fond mesuré avant le son. Sinon, il est
 initialisé avec la puissance de bande. L'apprentissage ultérieur reste limité
 aux blocs faibles hors de l'état `On`.
 
-La publication `snr` attend la fin des salves courtes. Si le son reste reconnu
-200 ms après le déclenchement, elle passe automatiquement à 5 Hz : chaque
-fenêtre publie son propre pic puis remet l'accumulateur SNR à zéro, sans
-réinitialiser la détection ni la cadence. L'IIR `snr_alpha` s'applique aussi
+La publication `snr` attend la fin de chaque salve par défaut. Avec
+`role.imav.audio.continuous_snr=true`, un son qui reste reconnu publie un pic
+toutes les 200 ms. Chaque fenêtre remet l'accumulateur SNR à zéro et la
+détection et la cadence se poursuivent. L'IIR `snr_alpha` s'applique aussi
 à ces fenêtres. La fin du son publie la fenêtre restante, avec un seul envoi
 si elle coïncide avec une échéance périodique. Après 1,5 s sans nouvelle
 mesure, `snr` repasse à zéro. Une discontinuité annule la fenêtre en cours et
@@ -1462,9 +1462,8 @@ compilé mais désactivé, il ne reste en RAM que les deux pointeurs de trampoli
 de 4 octets ; tous ses buffers et états sont alloués à son lancement.
 
 La télémétrie fonctionnelle `uavcan.protocol.debug.KeyValue` diffuse `det` à
-5 Hz, `snr` à la fin de chaque salve reconnue ou à 5 Hz en son continu,
-et `lit` une fois par
-flash lumineux reconnu.
+5 Hz, `snr` à la fin de chaque salve reconnue avec des envois à 5 Hz en mode
+continu, et `lit` une fois par flash lumineux reconnu.
 
 Le contrat opérationnel et la séparation entre messages de mission et
 instrumentation de banc sont détaillés dans [can_msg.md](can_msg.md).
@@ -1474,7 +1473,7 @@ Les clés publiées sont :
 | Clé | Valeur |
 |---|---|
 | `det` | détection audio avec hystérésis, exactement 0,0 ou 1,0 ; entrée principale de l'autopilote |
-| `snr` | pic de la puissance excédentaire rapportée en dB au plancher adaptatif dans la bande 2–3 kHz ; publié à la clôture de chaque salve reconnue ou par fenêtre de 200 ms en son continu |
+| `snr` | Pic de la puissance excédentaire rapportée en dB au plancher adaptatif dans la bande 2–3 kHz. Publié à la clôture de chaque salve reconnue ou par fenêtre de 200 ms si le mode continu est activé. |
 | `a0` | optionnel : score spectral instantané du microphone |
 | `p0` | optionnel : amplitude RMS estimée de la tonalité dominante, en comptes ADC 13 bits |
 | `sdb` | optionnel : rapport instantané en dB entre l'énergie de la bande balise et l'énergie globale de la fenêtre ; ce n'est pas le SNR moteur |
@@ -1525,8 +1524,9 @@ effectuer son propre filtrage après association de chaque événement à la pos
 La réception SocketCAN avec PyDroneCAN avait confirmé cinq groupes nominaux par
 seconde avant le passage de `snr` et `lit` en événementiel. Avec l'option à
 `false`, seuls `det`, `snr` et `lit` sont observés ; `snr` suit les salves
-sonores reconnues ou les fenêtres de 200 ms en continu et `lit` les flashs
-reconnus. Son passage à `true` ajoute
+sonores reconnues, avec des mesures intermédiaires si le mode continu est
+activé, et `lit` suit les flashs reconnus. Le passage de l'option de diagnostic
+à `true` ajoute
 immédiatement les vingt et une clés dérivées à
 5 Hz, les sept clés optiques lossless au rythme data-ready et, le cas échéant, deux clés
 ToF à 5 Hz, sans

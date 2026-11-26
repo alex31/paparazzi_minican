@@ -112,6 +112,9 @@
       // Weight of the newest burst or continuous 200 ms window in the SNR IIR.
       // 1 disables smoothing; the value is read live for every SNR publication.
       {"role.imav.audio.snr_alpha", {.min = 0.5f, .max = 1.0f, .v = 1.0f}},
+      // Also publish SNR in 200 ms windows for sustained sirens. By default,
+      // MotionSCOUT publishes once per burst. Reboot to apply.
+      {"role.imav.audio.continuous_snr", {.v = false}},
       // OPT4060 address selected by ADDR: GND=0x44, VDD=0x45,
       // SDA=0x46, SCL=0x47. Invalid persisted values fall back to probing.
       {"role.imav.light.i2c_address", {.min = 0x44, .max = 0x47, .v = 0x44}},

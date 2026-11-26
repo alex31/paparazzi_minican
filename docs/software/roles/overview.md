@@ -157,6 +157,8 @@ Params:
 
 - `role.imav.audio.band_low_hz` (2000..2600 Hz, default 2000; reboot after
   changing it)
+- `role.imav.audio.continuous_snr` (5 Hz SNR updates during sustained alarms,
+  default false for MotionSCOUT). Save and reboot after changing it.
 - `role.imav.light.i2c_address` (0x44..0x47)
 - `role.imav.light.beginning_pattern` (recognize the startup pattern in
   addition to the steady pattern; default false, reboot after changing it)
@@ -182,8 +184,8 @@ Params:
 Outputs:
 
 - `snr` and `lit` use `uavcan.protocol.debug.KeyValue`. `snr` is sent at the
-  end of each recognized audio burst. When recognized sound persists for
-  200 ms, `snr` is also sent at 5 Hz using each new window's peak; the final
+  end of each recognized audio burst. With `continuous_snr` enabled, a
+  sustained sound also publishes the peak of each 200 ms window. The final
   partial window is sent when the sound ends. `lit` is sent per optical flash at its
   DFT-estimated falling edge in spectral modes or its observed falling edge
   when a new video motif is acquired. A zero marks loss when neither path
