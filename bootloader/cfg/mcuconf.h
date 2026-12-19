@@ -452,7 +452,12 @@
 #define STM32_WSPI_QUADSPI1_DMA_STREAM      STM32_DMA_STREAM_ID_ANY
 #define STM32_WSPI_QUADSPI1_PRESCALER_VALUE 1
 
-#define HAL_EFL_SECTION_HOOK __attribute__((section(".ram2_init"), noinline, long_call))
+/* ram1 and ram2 share the same origin. Keep allocations in the linker's ram1. */
+#define STD_SECTION ".ram1"
+#define FAST_SECTION ".ram4"
+#define DMA_SECTION ".ram1"
+
+#define HAL_EFL_SECTION_HOOK __attribute__((section(STD_SECTION "_init"), noinline, long_call))
 
 #define CH_HEAP_SIZE (32*1024)
 #define CH_HEAP_USE_TLSF 0 // if 0 or undef, chAlloc will be used
