@@ -276,7 +276,19 @@ $(OBJS): $(CONFDIR)/board.h
 LD = $(TRGT)g++
 
 PY := python3
+PERL := perl
+ELF_OVERLAP_CHECKER := $(VARIOUS)/TOOLS/check_elf_overlap.pl
 
+CHECK_ELF_OVERLAP ?= yes
+
+ifeq ($(CHECK_ELF_OVERLAP),yes)
+.PHONY: check_elf_overlap
+check_elf_overlap: $(BUILDDIR)/$(PROJECT).elf
+	@echo "Checking ELF ALLOC section overlaps (VMA/LMA)"
+	$(PERL) $(ELF_OVERLAP_CHECKER) --objdump $(TRGT)objdump --elf $<
+
+all: check_elf_overlap
+endif
 
 $(CONFDIR)/board.h: $(CONFDIR)/board.cfg
 	boardGen.pl --no-pp-line --no-adcp-in 	$<  $@
